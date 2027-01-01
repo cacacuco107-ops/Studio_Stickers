@@ -1,0 +1,1721 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Estudio de Stickers para WhatsApp</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .checkerboard {
+      background-image:
+        linear-gradient(45deg, rgba(128,128,128,0.18) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(128,128,128,0.18) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(128,128,128,0.18) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(128,128,128,0.18) 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+    canvas {
+      touch-action: none;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
+  <div class="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4">
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Estudio de Stickers</h1>
+        <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">
+          Crea stickers 512×512 con emojis, texto, imágenes y audio, listos para WhatsApp Web.
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnOpenWA" type="button"
+          class="px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-[var(--success)] text-white hover:opacity-90 transition cursor-pointer flex items-center gap-1.5">
+          <span>Abrir WhatsApp Web</span>
+          <span aria-hidden="true">↗</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Mode Tabs -->
+    <nav class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1" role="tablist">
+      <button type="button" data-tab="editor" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition cursor-pointer bg-[var(--primary)] text-[var(--primary-foreground)]">
+        🎨 Sticker sin audio (512×512)
+      </button>
+      <button type="button" data-tab="audio" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition cursor-pointer bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-90">
+        🔊 Sticker con audio
+      </button>
+      <button type="button" data-tab="whatsapp" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition cursor-pointer bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-90">
+        📲 Enviar a WhatsApp Web
+      </button>
+    </nav>
+
+    <!-- TAB 1: EDITOR -->
+    <section id="tab-editor" class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <!-- Left: Canvas Workspace -->
+      <div class="lg:col-span-6 space-y-3">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 sm:p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-medium text-[var(--muted-foreground)]" id="canvasStatus">Lienzo 512×512 • Transparente</span>
+            <div class="flex items-center gap-1.5">
+              <button id="btnUndo" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] hover:bg-[var(--background)] transition cursor-pointer">↶ Deshacer</button>
+              <button id="btnClear" type="button" class="px-2.5 py-1 rounded border border-[var(--border)] hover:bg-[var(--background)] text-[var(--error)] transition cursor-pointer">Limpiar</button>
+            </div>
+          </div>
+
+          <!-- Checkerboard Canvas Container -->
+          <div class="relative w-full max-w-[460px] mx-auto aspect-square rounded-xl border border-[var(--border)] checkerboard overflow-hidden shadow-inner">
+            <canvas id="stickerCanvas" width="512" height="512" class="w-full h-full block cursor-move"></canvas>
+          </div>
+
+          <!-- Quick Export Actions -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+            <button id="btnCopyImg" type="button" class="px-3 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+              📋 Copiar imagen
+            </button>
+            <button id="btnDownloadWebp" type="button" class="px-3 py-2 rounded-lg text-xs font-semibold bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--background)] transition cursor-pointer">
+              ⬇ Descargar WebP
+            </button>
+            <button id="btnSaveGallery" type="button" class="col-span-2 sm:col-span-1 px-3 py-2 rounded-lg text-xs font-semibold bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--background)] transition cursor-pointer">
+              💾 Guardar en galería
+            </button>
+          </div>
+          <p id="fileSizeInfo" class="text-xs text-[var(--muted-foreground)] text-center">
+            WhatsApp recomienda WebP 512×512 menor a 100 KB.
+          </p>
+        </div>
+
+        <!-- Selected Layer Quick Bar -->
+        <div id="layerControls" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2.5 hidden">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold" id="selectedLayerTitle">Capa seleccionada</span>
+            <div class="flex items-center gap-1">
+              <button id="btnLayerBack" type="button" title="Enviar atrás" class="px-2 py-1 text-xs rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">↓</button>
+              <button id="btnLayerFwd" type="button" title="Traer al frente" class="px-2 py-1 text-xs rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">↑</button>
+              <button id="btnLayerDup" type="button" title="Duplicar" class="px-2 py-1 text-xs rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">⧉</button>
+              <button id="btnLayerDel" type="button" title="Eliminar" class="px-2 py-1 text-xs rounded border border-[var(--border)] text-[var(--error)] hover:bg-[var(--background)] cursor-pointer">✕</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <label class="space-y-1">
+              <span class="text-[var(--muted-foreground)] flex justify-between"><span>Tamaño</span><span id="valScale">100%</span></span>
+              <input id="ctrlScale" type="range" min="15" max="300" value="100" class="w-full accent-[var(--primary)]" />
+            </label>
+            <label class="space-y-1">
+              <span class="text-[var(--muted-foreground)] flex justify-between"><span>Rotación</span><span id="valRot">0°</span></span>
+              <input id="ctrlRot" type="range" min="-180" max="180" value="0" class="w-full accent-[var(--primary)]" />
+            </label>
+            <label class="space-y-1">
+              <span class="text-[var(--muted-foreground)] flex justify-between"><span>Opacidad</span><span id="valOpacity">100%</span></span>
+              <input id="ctrlOpacity" type="range" min="10" max="100" value="100" class="w-full accent-[var(--primary)]" />
+            </label>
+          </div>
+          <!-- Chroma key (for image layers only) -->
+          <div id="chromaControls" class="pt-2 border-t border-[var(--border)] space-y-2 hidden text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-medium">Quitar fondo por color (imagen)</span>
+              <label class="flex items-center gap-1.5 text-[var(--muted-foreground)]">
+                Color:
+                <input id="chromaColor" type="color" value="#ffffff" class="w-6 h-6 rounded border border-[var(--border)] cursor-pointer bg-transparent" />
+              </label>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="chromaTolerance" type="range" min="5" max="130" value="35" class="flex-1 accent-[var(--primary)]" />
+              <span id="valTolerance" class="w-8 text-right tabular-nums">35</span>
+              <button id="btnApplyChroma" type="button" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">Aplicar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Tool Panels -->
+      <div class="lg:col-span-6 bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
+        <!-- Tool Sub-tabs -->
+        <div class="flex border-b border-[var(--border)] overflow-x-auto no-scrollbar text-xs font-medium">
+          <button type="button" data-tool="image" class="tool-tab flex-1 px-3 py-2.5 whitespace-nowrap cursor-pointer border-b-2 border-[var(--primary)] text-[var(--primary)]">🖼 Imagen</button>
+          <button type="button" data-tool="emoji" class="tool-tab flex-1 px-3 py-2.5 whitespace-nowrap cursor-pointer border-b-2 border-transparent text-[var(--muted-foreground)]">😎 Emojis</button>
+          <button type="button" data-tool="text" class="tool-tab flex-1 px-3 py-2.5 whitespace-nowrap cursor-pointer border-b-2 border-transparent text-[var(--muted-foreground)]">Aa Texto</button>
+          <button type="button" data-tool="draw" class="tool-tab flex-1 px-3 py-2.5 whitespace-nowrap cursor-pointer border-b-2 border-transparent text-[var(--muted-foreground)]">🖌 Dibujar</button>
+          <button type="button" data-tool="style" class="tool-tab flex-1 px-3 py-2.5 whitespace-nowrap cursor-pointer border-b-2 border-transparent text-[var(--muted-foreground)]">✨ Fondo/Borde</button>
+        </div>
+
+        <div class="p-4 space-y-4">
+          <!-- Tool: Image -->
+          <div id="tool-image" class="tool-panel space-y-3">
+            <p class="text-xs text-[var(--muted-foreground)]">Sube fotos, memes o imágenes PNG/JPG/WebP. Luego arrástralas en el lienzo.</p>
+            <label class="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-[var(--border)] rounded-xl p-6 text-center cursor-pointer hover:border-[var(--primary)] transition">
+              <span class="text-2xl">📤</span>
+              <span class="text-sm font-medium">Toca para subir imagen</span>
+              <span class="text-xs text-[var(--muted-foreground)]">PNG, JPG, WebP, GIF</span>
+              <input id="inputImage" type="file" accept="image/*" class="hidden" />
+            </label>
+            <div class="text-xs text-[var(--muted-foreground)] space-y-1">
+              <p><strong>Tip:</strong> Después de añadir una imagen, selecciona la capa para usar <em>Quitar fondo por color</em> (útil para fondos blancos o sólidos).</p>
+            </div>
+          </div>
+
+          <!-- Tool: Emoji -->
+          <div id="tool-emoji" class="tool-panel space-y-3 hidden">
+            <div class="flex gap-2">
+              <input id="customEmojiInput" type="text" maxlength="8" placeholder="Pega cualquier emoji..." class="flex-1 px-3 py-2 text-sm rounded-lg bg-[var(--background)] border border-[var(--border)] outline-none focus:border-[var(--primary)]" />
+              <button id="btnAddCustomEmoji" type="button" class="px-3 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">Añadir</button>
+            </div>
+            <div class="flex gap-1.5 overflow-x-auto no-scrollbar text-xs" id="emojiCats"></div>
+            <div class="grid grid-cols-6 sm:grid-cols-8 gap-1.5" id="emojiGrid"></div>
+          </div>
+
+          <!-- Tool: Text -->
+          <div id="tool-text" class="tool-panel space-y-3 hidden">
+            <input id="textInput" type="text" placeholder="Escribe tu texto (ej. NO MAMES, BUENAS)..." class="w-full px-3 py-2 text-sm rounded-lg bg-[var(--background)] border border-[var(--border)] outline-none focus:border-[var(--primary)]" />
+            <div class="grid grid-cols-2 gap-3 text-xs">
+              <label class="space-y-1">
+                <span class="text-[var(--muted-foreground)]">Fuente</span>
+                <select id="textFont" class="w-full px-2.5 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+                  <option value="Impact, 'Arial Black', sans-serif">Impact / Meme</option>
+                  <option value="system-ui, -apple-system, sans-serif">Moderna Negrita</option>
+                  <option value="'Comic Sans MS', 'Chalkboard SE', cursive">Divertida</option>
+                  <option value="Georgia, serif">Clásica Serif</option>
+                  <option value="monospace">Monoespaciada</option>
+                </select>
+              </label>
+              <label class="space-y-1">
+                <span class="text-[var(--muted-foreground)]">Grosor contorno</span>
+                <input id="textStrokeWidth" type="range" min="0" max="16" value="7" class="w-full mt-2 accent-[var(--primary)]" />
+              </label>
+            </div>
+            <div class="flex flex-wrap items-center gap-4 text-xs">
+              <label class="flex items-center gap-2">
+                <span class="text-[var(--muted-foreground)]">Relleno</span>
+                <input id="textColor" type="color" value="#ffffff" class="w-8 h-8 rounded border border-[var(--border)] cursor-pointer bg-transparent" />
+              </label>
+              <label class="flex items-center gap-2">
+                <span class="text-[var(--muted-foreground)]">Contorno</span>
+                <input id="textStrokeColor" type="color" value="#000000" class="w-8 h-8 rounded border border-[var(--border)] cursor-pointer bg-transparent" />
+              </label>
+            </div>
+            <button id="btnAddText" type="button" class="w-full py-2.5 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+              + Añadir texto al sticker
+            </button>
+          </div>
+
+          <!-- Tool: Draw -->
+          <div id="tool-draw" class="tool-panel space-y-3 hidden">
+            <div class="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+              <span class="text-xs font-medium">Modo pincel</span>
+              <button id="btnToggleDraw" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--card)] border border-[var(--border)] cursor-pointer">
+                Activar dibujo
+              </button>
+            </div>
+            <div class="flex flex-wrap items-center gap-4 text-xs">
+              <label class="flex items-center gap-2">
+                <span class="text-[var(--muted-foreground)]">Color</span>
+                <input id="brushColor" type="color" value="#ff3b5c" class="w-8 h-8 rounded border border-[var(--border)] cursor-pointer bg-transparent" />
+              </label>
+              <label class="flex-1 min-w-[140px] space-y-1">
+                <span class="text-[var(--muted-foreground)] flex justify-between"><span>Grosor</span><span id="valBrushSize">12px</span></span>
+                <input id="brushSize" type="range" min="2" max="48" value="12" class="w-full accent-[var(--primary)]" />
+              </label>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <button id="btnBrushMode" type="button" class="py-2 rounded-lg border border-[var(--primary)] text-[var(--primary)] font-medium cursor-pointer">✏ Pincel</button>
+              <button id="btnEraserMode" type="button" class="py-2 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] font-medium cursor-pointer">🧹 Borrador</button>
+            </div>
+            <button id="btnClearDraw" type="button" class="w-full py-2 rounded-lg text-xs border border-[var(--border)] text-[var(--error)] hover:bg-[var(--background)] cursor-pointer">
+              Borrar todos los trazos
+            </button>
+          </div>
+
+          <!-- Tool: Style / Background / Border -->
+          <div id="tool-style" class="tool-panel space-y-4 hidden text-xs">
+            <div class="space-y-2">
+              <span class="font-semibold block">Fondo del sticker</span>
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" data-bg="transparent" class="bg-preset py-2 rounded-lg border border-[var(--primary)] font-medium cursor-pointer">Transparente</button>
+                <button type="button" data-bg="solid" class="bg-preset py-2 rounded-lg border border-[var(--border)] font-medium cursor-pointer">Color sólido</button>
+                <button type="button" data-bg="circle" class="bg-preset py-2 rounded-lg border border-[var(--border)] font-medium cursor-pointer">Insignia circular</button>
+              </div>
+              <label class="flex items-center gap-2 pt-1">
+                <span class="text-[var(--muted-foreground)]">Color de fondo:</span>
+                <input id="bgColorPicker" type="color" value="#1f2937" class="w-8 h-8 rounded border border-[var(--border)] cursor-pointer bg-transparent" />
+              </label>
+            </div>
+            <div class="pt-3 border-t border-[var(--border)] space-y-2">
+              <label class="flex items-center justify-between cursor-pointer">
+                <span class="font-semibold">Borde blanco tipo sticker</span>
+                <input id="toggleStickerOutline" type="checkbox" class="accent-[var(--primary)] w-4 h-4" />
+              </label>
+              <label class="block space-y-1">
+                <span class="text-[var(--muted-foreground)] flex justify-between"><span>Grosor de borde</span><span id="valOutline">10px</span></span>
+                <input id="stickerOutlineWidth" type="range" min="4" max="24" value="10" class="w-full accent-[var(--primary)]" />
+              </label>
+            </div>
+            <div class="pt-3 border-t border-[var(--border)] space-y-2">
+              <label class="flex items-center justify-between cursor-pointer">
+                <span class="font-semibold">Recorte circular</span>
+                <input id="toggleCircleCrop" type="checkbox" class="accent-[var(--primary)] w-4 h-4" />
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Saved Stickers Gallery -->
+      <div class="lg:col-span-12 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold">Mis stickers guardados (en este navegador)</h2>
+          <button id="btnClearGallery" type="button" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--error)] cursor-pointer">Vaciar</button>
+        </div>
+        <div id="galleryGrid" class="flex gap-3 overflow-x-auto pb-1">
+          <p class="text-xs text-[var(--muted-foreground)] py-3">Aún no guardas stickers. Diseña uno y pulsa <strong>Guardar en galería</strong>.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: AUDIO STICKER -->
+    <section id="tab-audio" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <div class="lg:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <h2 class="text-sm font-semibold">Vista previa del sticker con audio</h2>
+        <div class="w-full max-w-[360px] mx-auto aspect-square rounded-xl border border-[var(--border)] checkerboard overflow-hidden">
+          <canvas id="audioPreviewCanvas" width="512" height="512" class="w-full h-full block"></canvas>
+        </div>
+        <div class="flex items-center gap-2 justify-center">
+          <button id="btnPreviewAudioSticker" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+            ▶ Reproducir vista previa
+          </button>
+          <button id="btnStopPreview" type="button" class="px-3 py-2 rounded-lg text-xs border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">
+            ■ Detener
+          </button>
+        </div>
+        <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--muted-foreground)]">
+          <strong>Cómo se usa:</strong> Exporta tu sticker con audio en formato <strong>512×512 (.webm)</strong> (sin el límite corto: soporta más de 70 s), entra a <strong>WhatsApp Web</strong>, vincula tu teléfono y envíalo manualmente desde el chat.
+        </div>
+      </div>
+
+      <div class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-4 text-xs sm:text-sm">
+        <!-- Source mode selector -->
+        <div class="grid grid-cols-2 gap-2 p-1 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs font-medium">
+          <button id="srcModeVideo" type="button" class="py-2 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer transition">
+            🎥 Subir video (con su audio)
+          </button>
+          <button id="srcModeDesign" type="button" class="py-2 rounded-md text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer transition">
+            🖼 Diseño + audio aparte
+          </button>
+        </div>
+
+        <!-- PANEL A: VIDEO WITH AUDIO -->
+        <div id="panelVideoSource" class="space-y-3">
+          <h3 class="font-semibold">1. Sube un video</h3>
+          <label class="flex flex-col items-center justify-center gap-1.5 border-2 border-dashed border-[var(--border)] rounded-xl p-5 text-center cursor-pointer hover:border-[var(--primary)] transition">
+            <span class="text-2xl">🎬</span>
+            <span class="text-xs sm:text-sm font-medium">Toca para subir tu video (MP4, WebM, MOV)</span>
+            <span class="text-xs text-[var(--muted-foreground)]">Se recortará a cuadrado 512×512 conservando su audio original</span>
+            <input id="inputVideo" type="file" accept="video/*" class="hidden" />
+          </label>
+          <div id="videoStatusBox" class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--muted-foreground)]">
+            Sin video cargado aún.
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
+            <label class="space-y-1">
+              <span class="text-[var(--muted-foreground)] flex justify-between">
+                <span>Inicio del recorte</span>
+                <span id="valVideoStart">0.0 s</span>
+              </span>
+              <input id="videoStart" type="range" min="0" max="10" step="0.1" value="0" class="w-full accent-[var(--primary)]" />
+            </label>
+            <label class="space-y-1">
+              <span class="text-[var(--muted-foreground)] flex justify-between">
+                <span>Duración del clip</span>
+                <span id="valVideoDur">15 s</span>
+              </span>
+              <input id="videoDur" type="range" min="1" max="180" step="0.5" value="15" class="w-full accent-[var(--primary)]" />
+            </label>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="toggleVideoOverlay" type="checkbox" class="accent-[var(--primary)] w-4 h-4" />
+              <span>Poner encima mi diseño (emojis/texto del editor)</span>
+            </label>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[var(--muted-foreground)]">Encuadre:</span>
+              <button type="button" data-fit="cover" class="fit-btn px-2 py-1 rounded border border-[var(--primary)] text-[var(--primary)] cursor-pointer">Llenar</button>
+              <button type="button" data-fit="contain" class="fit-btn px-2 py-1 rounded border border-[var(--border)] cursor-pointer">Completo</button>
+            </div>
+          </div>
+          <label class="flex items-center gap-2 text-xs cursor-pointer">
+            <input id="toggleVideoMute" type="checkbox" class="accent-[var(--primary)] w-4 h-4" />
+            <span>Silenciar audio del video</span>
+          </label>
+        </div>
+
+        <!-- PANEL B: DESIGN + SEPARATE AUDIO -->
+        <div id="panelDesignSource" class="space-y-3 hidden">
+          <div class="space-y-2">
+            <h3 class="font-semibold">1. Elige o graba tu audio</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <label class="flex items-center justify-center gap-2 px-3 py-3 rounded-lg border border-dashed border-[var(--border)] cursor-pointer hover:border-[var(--primary)] transition text-xs font-medium">
+                📁 Subir archivo de audio
+                <input id="inputAudio" type="file" accept="audio/*" class="hidden" />
+              </label>
+              <button id="btnRecordAudio" type="button" class="px-3 py-3 rounded-lg border border-[var(--border)] hover:bg-[var(--background)] transition text-xs font-medium cursor-pointer flex items-center justify-center gap-2">
+                <span id="recDot" class="w-2.5 h-2.5 rounded-full bg-[var(--error)] inline-block"></span>
+                <span id="recLabel">Grabar con micrófono</span>
+              </button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-1 text-xs">
+              <span class="text-[var(--muted-foreground)]">Efectos rápidos de prueba:</span>
+              <button type="button" data-sfx="pop" class="sfx-btn px-2.5 py-1 rounded-md border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">💥 Pop</button>
+              <button type="button" data-sfx="horn" class="sfx-btn px-2.5 py-1 rounded-md border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">📢 Bocina</button>
+              <button type="button" data-sfx="sparkle" class="sfx-btn px-2.5 py-1 rounded-md border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">✨ Brillo</button>
+            </div>
+            <div id="audioStatusBox" class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--muted-foreground)]">
+              Sin audio seleccionado aún.
+            </div>
+          </div>
+
+          <div class="space-y-2 pt-2 border-t border-[var(--border)]">
+            <h3 class="font-semibold">2. Animación del sticker</h3>
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+              <button type="button" data-anim="none" class="anim-btn py-2 rounded-lg border border-[var(--border)] cursor-pointer">Quieto</button>
+              <button type="button" data-anim="bounce" class="anim-btn py-2 rounded-lg border border-[var(--primary)] text-[var(--primary)] font-medium cursor-pointer">Rebote</button>
+              <button type="button" data-anim="pulse" class="anim-btn py-2 rounded-lg border border-[var(--border)] cursor-pointer">Pulso</button>
+              <button type="button" data-anim="wiggle" class="anim-btn py-2 rounded-lg border border-[var(--border)] cursor-pointer">Vibrar</button>
+              <button type="button" data-anim="spin" class="anim-btn py-2 rounded-lg border border-[var(--border)] cursor-pointer">Girar</button>
+            </div>
+            <label class="block pt-2 space-y-1 text-xs">
+              <span class="text-[var(--muted-foreground)] flex justify-between">
+                <span>Duración máxima del clip</span>
+                <span id="valDuration">15 s</span>
+              </span>
+              <input id="audioDuration" type="range" min="1" max="180" value="15" class="w-full accent-[var(--primary)]" />
+            </label>
+          </div>
+        </div>
+
+        <div class="space-y-2 pt-2 border-t border-[var(--border)]">
+          <h3 class="font-semibold">Exportar sticker con audio</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button id="btnExportVideo" type="button" class="px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+              🎬 Exportar video 512×512 (.webm)
+            </button>
+            <button id="btnDownloadAudioOnly" type="button" class="px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold bg-[var(--background)] border border-[var(--border)] hover:opacity-90 transition cursor-pointer">
+              🎵 Descargar solo audio
+            </button>
+          </div>
+          <p id="exportProgress" class="text-xs text-[var(--muted-foreground)] hidden"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: WHATSAPP WEB GUIDE -->
+    <section id="tab-whatsapp" class="hidden max-w-3xl mx-auto">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 sm:p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold">Cómo enviarlo desde WhatsApp Web</h2>
+            <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">
+              Por seguridad del navegador, ninguna app web externa puede entrar por ti a tu sesión de WhatsApp Web. Con este flujo lo mandas en segundos:
+            </p>
+          </div>
+          <button id="btnOpenWA2" type="button" class="px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--success)] text-white hover:opacity-90 cursor-pointer">
+            Ir a WhatsApp Web ↗
+          </button>
+        </div>
+
+        <ol class="space-y-3 text-sm">
+          <li class="p-3.5 rounded-lg bg-[var(--background)] border border-[var(--border)] flex gap-3">
+            <span class="w-6 h-6 shrink-0 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold flex items-center justify-center">1</span>
+            <div>
+              <strong>Vincula tu teléfono en WhatsApp Web</strong>
+              <p class="text-xs text-[var(--muted-foreground)] mt-0.5">En tu celular: <em>WhatsApp → Dispositivos vinculados → Vincular un dispositivo</em> y escanea el código QR.</p>
+            </div>
+          </li>
+          <li class="p-3.5 rounded-lg bg-[var(--background)] border border-[var(--border)] flex gap-3">
+            <span class="w-6 h-6 shrink-0 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold flex items-center justify-center">2</span>
+            <div>
+              <strong>Copia o descarga tu sticker</strong>
+              <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+                Para sticker sin audio: pulsa <strong>Copiar imagen</strong> o <strong>Descargar WebP</strong> (512×512).<br/>
+                Para sticker con audio: pulsa <strong>Exportar video con audio (.webm)</strong> en la pestaña de audio.
+              </p>
+            </div>
+          </li>
+          <li class="p-3.5 rounded-lg bg-[var(--background)] border border-[var(--border)] flex gap-3">
+            <span class="w-6 h-6 shrink-0 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold flex items-center justify-center">3</span>
+            <div>
+              <strong>Pégalo en el chat y mándalo</strong>
+              <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+                En WhatsApp Web abre el chat y presiona <strong>Ctrl + V</strong> (o <strong>Cmd + V</strong> en Mac), o usa el ícono de <em>Stickers → Crear</em> y arrastra el archivo <code>.webp</code> descargado para guardarlo en tu colección de stickers.
+              </p>
+            </div>
+          </li>
+        </ol>
+
+        <div class="flex flex-wrap gap-2 pt-2">
+          <button id="btnCopyFromGuide" type="button" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">📋 Copiar sticker actual</button>
+          <button id="btnDownloadWebpGuide" type="button" class="px-3.5 py-2 rounded-lg text-xs font-semibold border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">⬇ Descargar WebP</button>
+          <button id="btnDownloadPngGuide" type="button" class="px-3.5 py-2 rounded-lg text-xs font-semibold border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">⬇ Descargar PNG</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-lg text-xs font-medium bg-[var(--foreground)] text-[var(--background)] shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 z-50"></div>
+
+  <script>
+    (() => {
+      const CANVAS_SIZE = 512;
+      const canvas = document.getElementById('stickerCanvas');
+      const ctx = canvas.getContext('2d');
+      const audioPreviewCanvas = document.getElementById('audioPreviewCanvas');
+      const apCtx = audioPreviewCanvas.getContext('2d');
+
+      // Offscreen drawing layer for freehand brush
+      const drawLayer = document.createElement('canvas');
+      drawLayer.width = CANVAS_SIZE;
+      drawLayer.height = CANVAS_SIZE;
+      const drawCtx = drawLayer.getContext('2d');
+
+      // Offscreen composite layer (for sticker outline & crisp export)
+      const compLayer = document.createElement('canvas');
+      compLayer.width = CANVAS_SIZE;
+      compLayer.height = CANVAS_SIZE;
+      const compCtx = compLayer.getContext('2d');
+
+      // State
+      let layers = [];
+      let selectedId = null;
+      let history = [];
+      let bgMode = 'transparent'; // transparent | solid | circle
+      let bgColor = '#1f2937';
+      let stickerOutline = false;
+      let stickerOutlineWidth = 10;
+      let circleCrop = false;
+
+      let drawMode = false;
+      let isDrawing = false;
+      let isEraser = false;
+      let brushColor = '#ff3b5c';
+      let brushSize = 12;
+      let lastDrawPt = null;
+
+      let isDragging = false;
+      let dragOffsetX = 0;
+      let dragOffsetY = 0;
+
+      // Audio state
+      let audioBuffer = null;
+      let audioBlob = null;
+      let audioName = '';
+      let audioCtx = null;
+      let animMode = 'bounce';
+      let previewAnimId = null;
+      let previewAudioSrc = null;
+      let mediaRecorder = null;
+      let isRecordingMic = false;
+      let recStartTime = 0;
+      let recTimer = null;
+
+      const EMOJIS = {
+        '😂 Memes': ['😂','🤣','😭','💀','🤡','😎','🙄','😏','😤','🤯','🥴','🥺','😳','👀','🔥','💯','🗿','🤌','🫡','🫠','😴','🤮','🤨','😱'],
+        '❤️ Reacciones': ['❤️','💔','💖','💕','😍','🥰','😘','🤩','👍','👎','👏','🙏','🤝','✌️','🤞','💪','🎉','🥳','✨','⭐','⚡','💥','💢','❓'],
+        '🐶 Animales': ['🐶','🐱','🐭','🐸','🐵','🐔','🦆','🐧','🦁','🐼','🐻','🐷','🦄','🐝','🦋','🦖','🐙','🦈','🐢','🐍','🦊','🐺','🦝','💩'],
+        '🍕 Comida y más': ['🌮','🍕','🍔','🍟','🍩','🍦','🍺','🍻','☕','🥤','🌶️','🥑','🍓','🍉','🎵','🎧','🎮','📱','💸','💎','👑','🚀','🌈','🌮']
+      };
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.remove('opacity-0');
+        clearTimeout(el._t);
+        el._t = setTimeout(() => el.classList.add('opacity-0'), 2500);
+      }
+
+      function uid() {
+        return 'l_' + Math.random().toString(36).slice(2, 9);
+      }
+
+      function saveHistory() {
+        const snap = {
+          layers: layers.map(l => ({ ...l })),
+          drawData: drawLayer.toDataURL('image/png')
+        };
+        history.push(snap);
+        if (history.length > 20) history.shift();
+      }
+
+      function restoreHistory() {
+        if (history.length === 0) return showToast('Nada que deshacer');
+        const snap = history.pop();
+        layers = snap.layers;
+        selectedId = null;
+        const img = new Image();
+        img.onload = () => {
+          drawCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+          drawCtx.drawImage(img, 0, 0);
+          render();
+          updateLayerControls();
+        };
+        img.src = snap.drawData;
+      }
+
+      // Render composite sticker (without selection handles)
+      function renderStickerTo(targetCtx, includeSelection = false) {
+        targetCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+
+        // Draw content into compLayer first (for outline support)
+        compCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+
+        if (bgMode === 'solid') {
+          compCtx.fillStyle = bgColor;
+          compCtx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+        } else if (bgMode === 'circle') {
+          compCtx.save();
+          compCtx.fillStyle = bgColor;
+          compCtx.beginPath();
+          compCtx.arc(256, 256, 232, 0, Math.PI * 2);
+          compCtx.fill();
+          compCtx.restore();
+        }
+
+        // Layers
+        for (const l of layers) {
+          compCtx.save();
+          compCtx.globalAlpha = l.opacity ?? 1;
+          compCtx.translate(l.x, l.y);
+          compCtx.rotate((l.rotation || 0) * Math.PI / 180);
+          compCtx.scale(l.scale || 1, l.scale || 1);
+
+          if (l.type === 'image' && l.img) {
+            compCtx.drawImage(l.img, -l.w / 2, -l.h / 2, l.w, l.h);
+          } else if (l.type === 'emoji') {
+            compCtx.font = `${l.size}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+            compCtx.textAlign = 'center';
+            compCtx.textBaseline = 'middle';
+            compCtx.fillText(l.text, 0, 6);
+          } else if (l.type === 'text') {
+            compCtx.font = `900 ${l.size}px ${l.font}`;
+            compCtx.textAlign = 'center';
+            compCtx.textBaseline = 'middle';
+            compCtx.lineJoin = 'round';
+            compCtx.miterLimit = 2;
+            const lines = (l.text || '').split('\n');
+            const lineH = l.size * 1.12;
+            const startY = -((lines.length - 1) * lineH) / 2;
+            lines.forEach((line, i) => {
+              const yy = startY + i * lineH;
+              if (l.strokeWidth > 0) {
+                compCtx.strokeStyle = l.strokeColor || '#000000';
+                compCtx.lineWidth = l.strokeWidth;
+                compCtx.strokeText(line, 0, yy);
+              }
+              compCtx.fillStyle = l.color || '#ffffff';
+              compCtx.fillText(line, 0, yy);
+            });
+          }
+          compCtx.restore();
+        }
+
+        // Freehand draw layer
+        compCtx.drawImage(drawLayer, 0, 0);
+
+        // Optional circle crop
+        targetCtx.save();
+        if (circleCrop) {
+          targetCtx.beginPath();
+          targetCtx.arc(256, 256, 232, 0, Math.PI * 2);
+          targetCtx.clip();
+        }
+
+        // Optional white sticker outline
+        if (stickerOutline) {
+          const r = stickerOutlineWidth;
+          const steps = 16;
+          targetCtx.save();
+          targetCtx.shadowColor = '#ffffff';
+          targetCtx.shadowBlur = 0;
+          const temp = document.createElement('canvas');
+          temp.width = CANVAS_SIZE;
+          temp.height = CANVAS_SIZE;
+          const tCtx = temp.getContext('2d');
+          tCtx.drawImage(compLayer, 0, 0);
+          tCtx.globalCompositeOperation = 'source-in';
+          tCtx.fillStyle = '#ffffff';
+          tCtx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+          for (let i = 0; i < steps; i++) {
+            const a = (i / steps) * Math.PI * 2;
+            targetCtx.drawImage(temp, Math.cos(a) * r, Math.sin(a) * r);
+          }
+          targetCtx.restore();
+        }
+
+        targetCtx.drawImage(compLayer, 0, 0);
+        targetCtx.restore();
+
+        // Selection box
+        if (includeSelection && selectedId && !drawMode) {
+          const l = layers.find(x => x.id === selectedId);
+          if (l) {
+            const box = getLayerBox(l);
+            targetCtx.save();
+            targetCtx.translate(l.x, l.y);
+            targetCtx.rotate((l.rotation || 0) * Math.PI / 180);
+            targetCtx.strokeStyle = '#3b82f6';
+            targetCtx.lineWidth = 2.5;
+            targetCtx.setLineDash([7, 5]);
+            targetCtx.strokeRect(-box.w / 2, -box.h / 2, box.w, box.h);
+            targetCtx.restore();
+          }
+        }
+      }
+
+      function render() {
+        renderStickerTo(ctx, true);
+        renderAudioStaticPreview();
+        const modeLabel = bgMode === 'transparent' ? 'Transparente' : bgMode === 'solid' ? 'Fondo sólido' : 'Insignia circular';
+        document.getElementById('canvasStatus').textContent = `Lienzo 512×512 • ${modeLabel}${drawMode ? ' • Modo pincel' : ''}`;
+      }
+
+      function getLayerBox(l) {
+        const s = l.scale || 1;
+        if (l.type === 'image') return { w: l.w * s, h: l.h * s };
+        if (l.type === 'emoji') return { w: l.size * 1.15 * s, h: l.size * 1.15 * s };
+        const w = Math.max(80, (l.text.length * l.size * 0.62) + 28) * s;
+        const h = (l.size * 1.35) * s;
+        return { w, h };
+      }
+
+      function hitTest(x, y) {
+        for (let i = layers.length - 1; i >= 0; i--) {
+          const l = layers[i];
+          const dx = x - l.x;
+          const dy = y - l.y;
+          const rad = -((l.rotation || 0) * Math.PI / 180);
+          const lx = dx * Math.cos(rad) - dy * Math.sin(rad);
+          const ly = dx * Math.sin(rad) + dy * Math.cos(rad);
+          const box = getLayerBox(l);
+          if (Math.abs(lx) <= box.w / 2 && Math.abs(ly) <= box.h / 2) {
+            return l;
+          }
+        }
+        return null;
+      }
+
+      function getCanvasPoint(e) {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: (clientX - rect.left) * (CANVAS_SIZE / rect.width),
+          y: (clientY - rect.top) * (CANVAS_SIZE / rect.height)
+        };
+      }
+
+      // Pointer handlers
+      function onPointerDown(e) {
+        const pt = getCanvasPoint(e);
+        if (drawMode) {
+          saveHistory();
+          isDrawing = true;
+          lastDrawPt = pt;
+          drawCtx.save();
+          drawCtx.globalCompositeOperation = isEraser ? 'destination-out' : 'source-over';
+          drawCtx.strokeStyle = brushColor;
+          drawCtx.fillStyle = brushColor;
+          drawCtx.lineWidth = brushSize;
+          drawCtx.lineCap = 'round';
+          drawCtx.lineJoin = 'round';
+          drawCtx.beginPath();
+          drawCtx.arc(pt.x, pt.y, brushSize / 2, 0, Math.PI * 2);
+          drawCtx.fill();
+          drawCtx.restore();
+          render();
+          e.preventDefault();
+          return;
+        }
+        const hit = hitTest(pt.x, pt.y);
+        if (hit) {
+          saveHistory();
+          selectedId = hit.id;
+          isDragging = true;
+          dragOffsetX = pt.x - hit.x;
+          dragOffsetY = pt.y - hit.y;
+          e.preventDefault();
+        } else {
+          selectedId = null;
+        }
+        updateLayerControls();
+        render();
+      }
+
+      function onPointerMove(e) {
+        if (drawMode && isDrawing) {
+          const pt = getCanvasPoint(e);
+          drawCtx.save();
+          drawCtx.globalCompositeOperation = isEraser ? 'destination-out' : 'source-over';
+          drawCtx.strokeStyle = brushColor;
+          drawCtx.lineWidth = brushSize;
+          drawCtx.lineCap = 'round';
+          drawCtx.lineJoin = 'round';
+          drawCtx.beginPath();
+          drawCtx.moveTo(lastDrawPt.x, lastDrawPt.y);
+          drawCtx.lineTo(pt.x, pt.y);
+          drawCtx.stroke();
+          drawCtx.restore();
+          lastDrawPt = pt;
+          render();
+          e.preventDefault();
+          return;
+        }
+        if (isDragging && selectedId) {
+          const pt = getCanvasPoint(e);
+          const l = layers.find(x => x.id === selectedId);
+          if (l) {
+            l.x = pt.x - dragOffsetX;
+            l.y = pt.y - dragOffsetY;
+            render();
+          }
+          e.preventDefault();
+        }
+      }
+
+      function onPointerUp() {
+        isDrawing = false;
+        isDragging = false;
+        lastDrawPt = null;
+      }
+
+      canvas.addEventListener('pointerdown', onPointerDown);
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+
+      function updateLayerControls() {
+        const box = document.getElementById('layerControls');
+        const chroma = document.getElementById('chromaControls');
+        const l = layers.find(x => x.id === selectedId);
+        if (!l) {
+          box.classList.add('hidden');
+          return;
+        }
+        box.classList.remove('hidden');
+        document.getElementById('selectedLayerTitle').textContent =
+          l.type === 'image' ? '🖼 Imagen seleccionada' : l.type === 'emoji' ? `😎 Emoji ${l.text}` : `Aa Texto "${l.text.slice(0,16)}"`;
+        document.getElementById('ctrlScale').value = Math.round((l.scale || 1) * 100);
+        document.getElementById('valScale').textContent = `${Math.round((l.scale || 1) * 100)}%`;
+        document.getElementById('ctrlRot').value = Math.round(l.rotation || 0);
+        document.getElementById('valRot').textContent = `${Math.round(l.rotation || 0)}°`;
+        document.getElementById('ctrlOpacity').value = Math.round((l.opacity ?? 1) * 100);
+        document.getElementById('valOpacity').textContent = `${Math.round((l.opacity ?? 1) * 100)}%`;
+        if (l.type === 'image') chroma.classList.remove('hidden');
+        else chroma.classList.add('hidden');
+      }
+
+      document.getElementById('ctrlScale').addEventListener('input', e => {
+        const l = layers.find(x => x.id === selectedId);
+        if (!l) return;
+        l.scale = Number(e.target.value) / 100;
+        document.getElementById('valScale').textContent = `${e.target.value}%`;
+        render();
+      });
+      document.getElementById('ctrlRot').addEventListener('input', e => {
+        const l = layers.find(x => x.id === selectedId);
+        if (!l) return;
+        l.rotation = Number(e.target.value);
+        document.getElementById('valRot').textContent = `${e.target.value}°`;
+        render();
+      });
+      document.getElementById('ctrlOpacity').addEventListener('input', e => {
+        const l = layers.find(x => x.id === selectedId);
+        if (!l) return;
+        l.opacity = Number(e.target.value) / 100;
+        document.getElementById('valOpacity').textContent = `${e.target.value}%`;
+        render();
+      });
+
+      document.getElementById('btnLayerBack').addEventListener('click', () => {
+        const idx = layers.findIndex(x => x.id === selectedId);
+        if (idx > 0) {
+          saveHistory();
+          [layers[idx - 1], layers[idx]] = [layers[idx], layers[idx - 1]];
+          render();
+        }
+      });
+      document.getElementById('btnLayerFwd').addEventListener('click', () => {
+        const idx = layers.findIndex(x => x.id === selectedId);
+        if (idx >= 0 && idx < layers.length - 1) {
+          saveHistory();
+          [layers[idx + 1], layers[idx]] = [layers[idx], layers[idx + 1]];
+          render();
+        }
+      });
+      document.getElementById('btnLayerDup').addEventListener('click', () => {
+        const l = layers.find(x => x.id === selectedId);
+        if (!l) return;
+        saveHistory();
+        const copy = { ...l, id: uid(), x: l.x + 22, y: l.y + 22 };
+        layers.push(copy);
+        selectedId = copy.id;
+        updateLayerControls();
+        render();
+      });
+      document.getElementById('btnLayerDel').addEventListener('click', () => {
+        if (!selectedId) return;
+        saveHistory();
+        layers = layers.filter(x => x.id !== selectedId);
+        selectedId = null;
+        updateLayerControls();
+        render();
+      });
+
+      // Chroma key background remover
+      document.getElementById('chromaTolerance').addEventListener('input', e => {
+        document.getElementById('valTolerance').textContent = e.target.value;
+      });
+      document.getElementById('btnApplyChroma').addEventListener('click', () => {
+        const l = layers.find(x => x.id === selectedId && x.type === 'image');
+        if (!l || !l.img) return;
+        saveHistory();
+        const hex = document.getElementById('chromaColor').value;
+        const tr = parseInt(hex.slice(1,3), 16);
+        const tg = parseInt(hex.slice(3,5), 16);
+        const tb = parseInt(hex.slice(5,7), 16);
+        const tol = Number(document.getElementById('chromaTolerance').value);
+
+        const off = document.createElement('canvas');
+        off.width = l.img.naturalWidth || l.w;
+        off.height = l.img.naturalHeight || l.h;
+        const oCtx = off.getContext('2d');
+        oCtx.drawImage(l.img, 0, 0, off.width, off.height);
+        const imgData = oCtx.getImageData(0, 0, off.width, off.height);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const dist = Math.hypot(d[i] - tr, d[i+1] - tg, d[i+2] - tb);
+          if (dist < tol) {
+            d[i+3] = 0;
+          } else if (dist < tol + 18) {
+            d[i+3] = Math.round(((dist - tol) / 18) * d[i+3]);
+          }
+        }
+        oCtx.putImageData(imgData, 0, 0);
+        const newImg = new Image();
+        newImg.onload = () => {
+          l.img = newImg;
+          render();
+          showToast('Fondo eliminado correctamente');
+        };
+        newImg.src = off.toDataURL('image/png');
+      });
+
+      // Undo / Clear
+      document.getElementById('btnUndo').addEventListener('click', restoreHistory);
+      document.getElementById('btnClear').addEventListener('click', () => {
+        saveHistory();
+        layers = [];
+        selectedId = null;
+        drawCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+        updateLayerControls();
+        render();
+        showToast('Lienzo limpio');
+      });
+
+      // Add Image
+      document.getElementById('inputImage').addEventListener('change', e => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          const img = new Image();
+          img.onload = () => {
+            saveHistory();
+            const maxDim = 360;
+            let w = img.naturalWidth, h = img.naturalHeight;
+            if (w > h) { h = (h / w) * maxDim; w = maxDim; }
+            else { w = (w / h) * maxDim; h = maxDim; }
+            const layer = { id: uid(), type: 'image', img, w, h, x: 256, y: 256, scale: 1, rotation: 0, opacity: 1 };
+            layers.push(layer);
+            selectedId = layer.id;
+            drawMode = false;
+            updateDrawButton();
+            updateLayerControls();
+            render();
+            showToast('Imagen añadida');
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+        e.target.value = '';
+      });
+
+      // Emojis UI
+      const emojiCatsEl = document.getElementById('emojiCats');
+      const emojiGridEl = document.getElementById('emojiGrid');
+      const catNames = Object.keys(EMOJIS);
+      let activeCat = catNames[0];
+
+      function renderEmojiPicker() {
+        emojiCatsEl.innerHTML = '';
+        catNames.forEach(cat => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = cat;
+          b.className = `px-2.5 py-1 rounded-md whitespace-nowrap cursor-pointer ${cat === activeCat ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--background)] border border-[var(--border)]'}`;
+          b.onclick = () => { activeCat = cat; renderEmojiPicker(); };
+          emojiCatsEl.appendChild(b);
+        });
+        emojiGridEl.innerHTML = '';
+        EMOJIS[activeCat].forEach(em => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = em;
+          b.className = 'text-2xl p-1.5 rounded-lg hover:bg-[var(--background)] transition cursor-pointer';
+          b.onclick = () => addEmoji(em);
+          emojiGridEl.appendChild(b);
+        });
+      }
+
+      function addEmoji(em) {
+        if (!em || !em.trim()) return;
+        saveHistory();
+        const layer = { id: uid(), type: 'emoji', text: em.trim(), size: 150, x: 256, y: 256, scale: 1, rotation: 0, opacity: 1 };
+        layers.push(layer);
+        selectedId = layer.id;
+        drawMode = false;
+        updateDrawButton();
+        updateLayerControls();
+        render();
+      }
+      document.getElementById('btnAddCustomEmoji').addEventListener('click', () => {
+        const inp = document.getElementById('customEmojiInput');
+        addEmoji(inp.value);
+        inp.value = '';
+      });
+
+      // Text
+      document.getElementById('btnAddText').addEventListener('click', () => {
+        const text = document.getElementById('textInput').value.trim();
+        if (!text) return showToast('Escribe un texto primero');
+        saveHistory();
+        const layer = {
+          id: uid(),
+          type: 'text',
+          text,
+          size: 62,
+          font: document.getElementById('textFont').value,
+          color: document.getElementById('textColor').value,
+          strokeColor: document.getElementById('textStrokeColor').value,
+          strokeWidth: Number(document.getElementById('textStrokeWidth').value),
+          x: 256, y: 400, scale: 1, rotation: 0, opacity: 1
+        };
+        layers.push(layer);
+        selectedId = layer.id;
+        drawMode = false;
+        updateDrawButton();
+        updateLayerControls();
+        render();
+        document.getElementById('textInput').value = '';
+      });
+
+      // Draw controls
+      function updateDrawButton() {
+        const btn = document.getElementById('btnToggleDraw');
+        btn.textContent = drawMode ? '✅ Dibujo activo (salir)' : 'Activar dibujo';
+        btn.className = drawMode
+          ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer'
+          : 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--card)] border border-[var(--border)] cursor-pointer';
+        canvas.style.cursor = drawMode ? 'crosshair' : 'move';
+      }
+      document.getElementById('btnToggleDraw').addEventListener('click', () => {
+        drawMode = !drawMode;
+        if (drawMode) { selectedId = null; updateLayerControls(); }
+        updateDrawButton();
+        render();
+      });
+      document.getElementById('brushColor').addEventListener('input', e => brushColor = e.target.value);
+      document.getElementById('brushSize').addEventListener('input', e => {
+        brushSize = Number(e.target.value);
+        document.getElementById('valBrushSize').textContent = `${brushSize}px`;
+      });
+      document.getElementById('btnBrushMode').addEventListener('click', () => {
+        isEraser = false;
+        document.getElementById('btnBrushMode').className = 'py-2 rounded-lg border border-[var(--primary)] text-[var(--primary)] font-medium cursor-pointer';
+        document.getElementById('btnEraserMode').className = 'py-2 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] font-medium cursor-pointer';
+      });
+      document.getElementById('btnEraserMode').addEventListener('click', () => {
+        isEraser = true;
+        document.getElementById('btnEraserMode').className = 'py-2 rounded-lg border border-[var(--primary)] text-[var(--primary)] font-medium cursor-pointer';
+        document.getElementById('btnBrushMode').className = 'py-2 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] font-medium cursor-pointer';
+      });
+      document.getElementById('btnClearDraw').addEventListener('click', () => {
+        saveHistory();
+        drawCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+        render();
+      });
+
+      // Style / Background / Outline
+      document.querySelectorAll('.bg-preset').forEach(btn => {
+        btn.addEventListener('click', () => {
+          bgMode = btn.dataset.bg;
+          document.querySelectorAll('.bg-preset').forEach(b => {
+            b.className = `bg-preset py-2 rounded-lg border font-medium cursor-pointer ${b === btn ? 'border-[var(--primary)] text-[var(--primary)]' : 'border-[var(--border)]'}`;
+          });
+          render();
+        });
+      });
+      document.getElementById('bgColorPicker').addEventListener('input', e => {
+        bgColor = e.target.value;
+        if (bgMode === 'transparent') bgMode = 'solid';
+        render();
+      });
+      document.getElementById('toggleStickerOutline').addEventListener('change', e => {
+        stickerOutline = e.target.checked;
+        render();
+      });
+      document.getElementById('stickerOutlineWidth').addEventListener('input', e => {
+        stickerOutlineWidth = Number(e.target.value);
+        document.getElementById('valOutline').textContent = `${stickerOutlineWidth}px`;
+        render();
+      });
+      document.getElementById('toggleCircleCrop').addEventListener('change', e => {
+        circleCrop = e.target.checked;
+        render();
+      });
+
+      // Export helpers
+      function getCleanCanvas() {
+        const out = document.createElement('canvas');
+        out.width = CANVAS_SIZE;
+        out.height = CANVAS_SIZE;
+        renderStickerTo(out.getContext('2d'), false);
+        return out;
+      }
+
+      async function downloadSticker(format = 'webp') {
+        const out = getCleanCanvas();
+        const mime = format === 'webp' ? 'image/webp' : 'image/png';
+        const quality = format === 'webp' ? 0.88 : 1;
+        out.toBlob(blob => {
+          if (!blob) return showToast('Error al generar archivo');
+          const kb = (blob.size / 1024).toFixed(1);
+          document.getElementById('fileSizeInfo').textContent = `Última exportación: ${format.toUpperCase()} • ${kb} KB ${format === 'webp' && blob.size > 100*1024 ? '(supera 100 KB, prueba quitar detalles)' : '✓ listo para WhatsApp'}`;
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `sticker_${Date.now()}.${format}`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast(`Sticker .${format} descargado (${kb} KB)`);
+        }, mime, quality);
+      }
+
+      async function copyStickerToClipboard() {
+        const out = getCleanCanvas();
+        if (!navigator.clipboard || typeof ClipboardItem === 'undefined') {
+          return showToast('Tu navegador no permite copiar imágenes; usa Descargar WebP.');
+        }
+        out.toBlob(async blob => {
+          try {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+            showToast('¡Copiado! Pégalo en WhatsApp Web con Ctrl+V');
+          } catch {
+            showToast('No se pudo copiar automáticamente; usa Descargar WebP.');
+          }
+        }, 'image/png');
+      }
+
+      document.getElementById('btnDownloadWebp').addEventListener('click', () => downloadSticker('webp'));
+      document.getElementById('btnDownloadWebpGuide').addEventListener('click', () => downloadSticker('webp'));
+      document.getElementById('btnDownloadPngGuide').addEventListener('click', () => downloadSticker('png'));
+      document.getElementById('btnCopyImg').addEventListener('click', copyStickerToClipboard);
+      document.getElementById('btnCopyFromGuide').addEventListener('click', copyStickerToClipboard);
+
+      const openWA = () => window.open('https://web.whatsapp.com', '_blank', 'noopener');
+      document.getElementById('btnOpenWA').addEventListener('click', openWA);
+      document.getElementById('btnOpenWA2').addEventListener('click', openWA);
+
+      // Gallery (localStorage)
+      const GAL_KEY = 'wa_sticker_gallery_v1';
+      function loadGallery() {
+        try { return JSON.parse(localStorage.getItem(GAL_KEY) || '[]'); } catch { return []; }
+      }
+      function renderGallery() {
+        const grid = document.getElementById('galleryGrid');
+        const items = loadGallery();
+        if (!items.length) {
+          grid.innerHTML = '<p class="text-xs text-[var(--muted-foreground)] py-3">Aún no guardas stickers. Diseña uno y pulsa <strong>Guardar en galería</strong>.</p>';
+          return;
+        }
+        grid.innerHTML = '';
+        items.forEach((dataUrl, i) => {
+          const card = document.createElement('div');
+          card.className = 'shrink-0 w-24 space-y-1.5 text-center';
+          const img = document.createElement('img');
+          img.src = dataUrl;
+          img.className = 'w-24 h-24 rounded-lg border border-[var(--border)] checkerboard object-contain cursor-pointer';
+          img.title = 'Cargar en el lienzo';
+          img.onclick = () => {
+            const loadImg = new Image();
+            loadImg.onload = () => {
+              saveHistory();
+              layers = [{ id: uid(), type: 'image', img: loadImg, w: 512, h: 512, x: 256, y: 256, scale: 1, rotation: 0, opacity: 1 }];
+              selectedId = layers[0].id;
+              render();
+              updateLayerControls();
+              showToast('Sticker cargado al lienzo');
+            };
+            loadImg.src = dataUrl;
+          };
+          const row = document.createElement('div');
+          row.className = 'flex justify-center gap-1';
+          const dl = document.createElement('button');
+          dl.type = 'button';
+          dl.textContent = '⬇';
+          dl.className = 'px-1.5 py-0.5 text-xs rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer';
+          dl.onclick = () => {
+            const a = document.createElement('a');
+            a.href = dataUrl;
+            a.download = `mi_sticker_${i+1}.webp`;
+            a.click();
+          };
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.textContent = '✕';
+          del.className = 'px-1.5 py-0.5 text-xs rounded border border-[var(--border)] text-[var(--error)] hover:bg-[var(--background)] cursor-pointer';
+          del.onclick = () => {
+            const arr = loadGallery();
+            arr.splice(i, 1);
+            localStorage.setItem(GAL_KEY, JSON.stringify(arr));
+            renderGallery();
+          };
+          row.append(dl, del);
+          card.append(img, row);
+          grid.appendChild(card);
+        });
+      }
+      document.getElementById('btnSaveGallery').addEventListener('click', () => {
+        const dataUrl = getCleanCanvas().toDataURL('image/webp', 0.8);
+        const arr = loadGallery();
+        arr.unshift(dataUrl);
+        if (arr.length > 15) arr.pop();
+        try {
+          localStorage.setItem(GAL_KEY, JSON.stringify(arr));
+          renderGallery();
+          showToast('Guardado en tu galería local');
+        } catch {
+          showToast('Galería llena; borra algunos stickers.');
+        }
+      });
+      document.getElementById('btnClearGallery').addEventListener('click', () => {
+        localStorage.removeItem(GAL_KEY);
+        renderGallery();
+      });
+
+      // Tabs navigation
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const t = btn.dataset.tab;
+          document.querySelectorAll('.tab-btn').forEach(b => {
+            b.className = b === btn
+              ? 'tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition cursor-pointer bg-[var(--primary)] text-[var(--primary-foreground)]'
+              : 'tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition cursor-pointer bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-90';
+          });
+          document.getElementById('tab-editor').classList.toggle('hidden', t !== 'editor');
+          document.getElementById('tab-audio').classList.toggle('hidden', t !== 'audio');
+          document.getElementById('tab-whatsapp').classList.toggle('hidden', t !== 'whatsapp');
+          if (t === 'audio') renderAudioStaticPreview();
+        });
+      });
+
+      document.querySelectorAll('.tool-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const t = btn.dataset.tool;
+          document.querySelectorAll('.tool-tab').forEach(b => {
+            b.className = b === btn
+              ? 'tool-tab flex-1 px-3 py-2.5 whitespace-nowrap cursor-pointer border-b-2 border-[var(--primary)] text-[var(--primary)]'
+              : 'tool-tab flex-1 px-3 py-2.5 whitespace-nowrap cursor-pointer border-b-2 border-transparent text-[var(--muted-foreground)]';
+          });
+          document.querySelectorAll('.tool-panel').forEach(p => p.classList.add('hidden'));
+          document.getElementById(`tool-${t}`).classList.remove('hidden');
+        });
+      });
+
+      // ===================== AUDIO / VIDEO STICKER LOGIC =====================
+      let srcMode = 'video'; // 'video' | 'design'
+      let videoFit = 'cover'; // 'cover' | 'contain'
+      let loadedVideoUrl = null;
+      const videoEl = document.createElement('video');
+      videoEl.playsInline = true;
+      videoEl.crossOrigin = 'anonymous';
+      videoEl.muted = false;
+      let videoReady = false;
+      let videoOverlay = false;
+      let videoMute = false;
+      let videoExporting = false;
+
+      function ensureAudioCtx() {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        return audioCtx;
+      }
+
+      function drawVideoFrame() {
+        apCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+        if (!videoReady || !videoEl.videoWidth) {
+          apCtx.fillStyle = 'rgba(128,128,128,0.12)';
+          apCtx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+          apCtx.fillStyle = 'rgba(128,128,128,0.75)';
+          apCtx.font = '600 22px system-ui, sans-serif';
+          apCtx.textAlign = 'center';
+          apCtx.textBaseline = 'middle';
+          apCtx.fillText('Sube un video para verlo aquí', 256, 256);
+          return;
+        }
+        const vw = videoEl.videoWidth;
+        const vh = videoEl.videoHeight;
+        if (videoFit === 'cover') {
+          const scale = Math.max(CANVAS_SIZE / vw, CANVAS_SIZE / vh);
+          const sw = CANVAS_SIZE / scale;
+          const sh = CANVAS_SIZE / scale;
+          const sx = (vw - sw) / 2;
+          const sy = (vh - sh) / 2;
+          apCtx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, CANVAS_SIZE, CANVAS_SIZE);
+        } else {
+          apCtx.fillStyle = '#000000';
+          apCtx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+          const scale = Math.min(CANVAS_SIZE / vw, CANVAS_SIZE / vh);
+          const dw = vw * scale;
+          const dh = vh * scale;
+          apCtx.drawImage(videoEl, 0, 0, vw, vh, (CANVAS_SIZE - dw) / 2, (CANVAS_SIZE - dh) / 2, dw, dh);
+        }
+        if (videoOverlay) {
+          apCtx.drawImage(getCleanCanvas(), 0, 0);
+        }
+      }
+
+      function renderAudioStaticPreview(t = 0) {
+        if (srcMode === 'video') {
+          drawVideoFrame();
+          return;
+        }
+        const clean = getCleanCanvas();
+        apCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+        apCtx.save();
+        apCtx.translate(256, 256);
+        if (animMode === 'bounce') {
+          const dy = -Math.abs(Math.sin(t * 6)) * 28;
+          apCtx.translate(0, dy);
+        } else if (animMode === 'pulse') {
+          const s = 1 + Math.sin(t * 8) * 0.09;
+          apCtx.scale(s, s);
+        } else if (animMode === 'wiggle') {
+          apCtx.rotate(Math.sin(t * 16) * 0.14);
+        } else if (animMode === 'spin') {
+          apCtx.rotate(t * 2.2);
+        }
+        apCtx.drawImage(clean, -256, -256);
+        apCtx.restore();
+      }
+
+      // Source mode toggle
+      const btnSrcVideo = document.getElementById('srcModeVideo');
+      const btnSrcDesign = document.getElementById('srcModeDesign');
+      const panelVideo = document.getElementById('panelVideoSource');
+      const panelDesign = document.getElementById('panelDesignSource');
+      const btnDlAudioOnly = document.getElementById('btnDownloadAudioOnly');
+
+      function setSrcMode(mode) {
+        stopPreview();
+        srcMode = mode;
+        const isV = mode === 'video';
+        btnSrcVideo.className = isV
+          ? 'py-2 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer transition'
+          : 'py-2 rounded-md text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer transition';
+        btnSrcDesign.className = !isV
+          ? 'py-2 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer transition'
+          : 'py-2 rounded-md text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer transition';
+        panelVideo.classList.toggle('hidden', !isV);
+        panelDesign.classList.toggle('hidden', isV);
+        btnDlAudioOnly.classList.toggle('hidden', isV);
+        renderAudioStaticPreview(0);
+      }
+      btnSrcVideo.addEventListener('click', () => setSrcMode('video'));
+      btnSrcDesign.addEventListener('click', () => setSrcMode('design'));
+
+      // Video upload
+      document.getElementById('inputVideo').addEventListener('change', e => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        stopPreview();
+        if (loadedVideoUrl) URL.revokeObjectURL(loadedVideoUrl);
+        loadedVideoUrl = URL.createObjectURL(file);
+        videoReady = false;
+        videoEl.src = loadedVideoUrl;
+        videoEl.load();
+        videoEl.onloadedmetadata = () => {
+          videoReady = true;
+          const dur = videoEl.duration || 5;
+          const startSlider = document.getElementById('videoStart');
+          const durSlider = document.getElementById('videoDur');
+          startSlider.max = Math.max(0, (dur - 0.5).toFixed(1));
+          startSlider.value = 0;
+          document.getElementById('valVideoStart').textContent = '0.0 s';
+          const fullDur = Math.max(1, Math.ceil(dur * 2) / 2);
+          durSlider.max = Math.max(180, fullDur);
+          durSlider.value = fullDur;
+          document.getElementById('valVideoDur').textContent = `${durSlider.value} s`;
+          videoEl.currentTime = 0;
+          document.getElementById('videoStatusBox').textContent =
+            `✅ Video cargado: ${file.name} (${videoEl.videoWidth}×${videoEl.videoHeight}, ${dur.toFixed(1)} s)`;
+          showToast('Video listo para recortar y exportar');
+        };
+        videoEl.onseeked = () => {
+          if (srcMode === 'video' && !videoExporting) drawVideoFrame();
+        };
+        e.target.value = '';
+      });
+
+      document.getElementById('videoStart').addEventListener('input', e => {
+        const val = Number(e.target.value);
+        document.getElementById('valVideoStart').textContent = `${val.toFixed(1)} s`;
+        if (videoReady) videoEl.currentTime = val;
+      });
+      document.getElementById('videoDur').addEventListener('input', e => {
+        document.getElementById('valVideoDur').textContent = `${e.target.value} s`;
+      });
+      document.getElementById('toggleVideoOverlay').addEventListener('change', e => {
+        videoOverlay = e.target.checked;
+        drawVideoFrame();
+      });
+      document.getElementById('toggleVideoMute').addEventListener('change', e => {
+        videoMute = e.target.checked;
+        videoEl.muted = videoMute;
+      });
+      document.querySelectorAll('.fit-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          videoFit = btn.dataset.fit;
+          document.querySelectorAll('.fit-btn').forEach(b => {
+            b.className = b === btn
+              ? 'fit-btn px-2 py-1 rounded border border-[var(--primary)] text-[var(--primary)] cursor-pointer'
+              : 'fit-btn px-2 py-1 rounded border border-[var(--border)] cursor-pointer';
+          });
+          drawVideoFrame();
+        });
+      });
+
+      // Animation buttons (Design mode)
+      document.querySelectorAll('.anim-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          animMode = btn.dataset.anim;
+          document.querySelectorAll('.anim-btn').forEach(b => {
+            b.className = b === btn
+              ? 'anim-btn py-2 rounded-lg border border-[var(--primary)] text-[var(--primary)] font-medium cursor-pointer'
+              : 'anim-btn py-2 rounded-lg border border-[var(--border)] cursor-pointer';
+          });
+          renderAudioStaticPreview(0.2);
+        });
+      });
+
+      document.getElementById('audioDuration').addEventListener('input', e => {
+        document.getElementById('valDuration').textContent = `${e.target.value} s`;
+      });
+
+      // Upload audio
+      document.getElementById('inputAudio').addEventListener('change', async e => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const ac = ensureAudioCtx();
+          const buf = await file.arrayBuffer();
+          audioBuffer = await ac.decodeAudioData(buf);
+          audioBlob = file;
+          audioName = file.name;
+          document.getElementById('audioStatusBox').textContent = `✅ Audio cargado: ${file.name} (${audioBuffer.duration.toFixed(1)} s)`;
+          showToast('Audio listo');
+        } catch {
+          showToast('No se pudo leer este formato de audio');
+        }
+        e.target.value = '';
+      });
+
+      // Record microphone
+      document.getElementById('btnRecordAudio').addEventListener('click', async () => {
+        const label = document.getElementById('recLabel');
+        if (isRecordingMic && mediaRecorder) {
+          mediaRecorder.stop();
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const chunks = [];
+          mediaRecorder = new MediaRecorder(stream);
+          mediaRecorder.ondataavailable = ev => chunks.push(ev.data);
+          mediaRecorder.onstop = async () => {
+            clearInterval(recTimer);
+            isRecordingMic = false;
+            label.textContent = 'Grabar con micrófono';
+            stream.getTracks().forEach(t => t.stop());
+            audioBlob = new Blob(chunks, { type: 'audio/webm' });
+            audioName = 'grabacion_voz.webm';
+            const ac = ensureAudioCtx();
+            audioBuffer = await ac.decodeAudioData(await audioBlob.arrayBuffer());
+            document.getElementById('audioStatusBox').textContent = `✅ Voz grabada (${audioBuffer.duration.toFixed(1)} s)`;
+            showToast('Grabación lista');
+          };
+          mediaRecorder.start();
+          isRecordingMic = true;
+          recStartTime = Date.now();
+          label.textContent = 'Detener (0s)';
+          recTimer = setInterval(() => {
+            const s = Math.floor((Date.now() - recStartTime) / 1000);
+            label.textContent = `Detener (${s}s)`;
+          }, 300);
+        } catch {
+          showToast('No hay permiso o acceso al micrófono');
+        }
+      });
+
+      // Synthesized SFX
+      function createSfxBuffer(kind) {
+        const ac = ensureAudioCtx();
+        const sr = ac.sampleRate;
+        const dur = kind === 'pop' ? 0.45 : kind === 'horn' ? 0.9 : 1.0;
+        const buf = ac.createBuffer(1, Math.floor(sr * dur), sr);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) {
+          const t = i / sr;
+          if (kind === 'pop') {
+            const freq = 520 * Math.exp(-t * 9) + 120;
+            d[i] = Math.sin(2 * Math.PI * freq * t) * Math.exp(-t * 7) * 0.7;
+          } else if (kind === 'horn') {
+            const env = Math.min(1, t * 20) * Math.max(0, 1 - t / dur);
+            d[i] = (Math.sin(2 * Math.PI * 330 * t) + 0.6 * Math.sin(2 * Math.PI * 415 * t)) * env * 0.35;
+          } else {
+            const freqs = [523, 659, 784, 1046];
+            const idx = Math.min(freqs.length - 1, Math.floor(t * 6));
+            d[i] = Math.sin(2 * Math.PI * freqs[idx] * t) * Math.exp(-(t % 0.18) * 10) * 0.4;
+          }
+        }
+        return buf;
+      }
+
+      document.querySelectorAll('.sfx-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const kind = btn.dataset.sfx;
+          audioBuffer = createSfxBuffer(kind);
+          audioBlob = null;
+          audioName = `efecto_${kind}.wav`;
+          document.getElementById('audioStatusBox').textContent = `✅ Efecto seleccionado: ${btn.textContent} (${audioBuffer.duration.toFixed(1)} s)`;
+          const ac = ensureAudioCtx();
+          const s = ac.createBufferSource();
+          s.buffer = audioBuffer;
+          s.connect(ac.destination);
+          s.start();
+        });
+      });
+
+      function stopPreview() {
+        cancelAnimationFrame(previewAnimId);
+        if (previewAudioSrc) {
+          try { previewAudioSrc.stop(); } catch {}
+          previewAudioSrc = null;
+        }
+        if (!videoEl.paused) {
+          try { videoEl.pause(); } catch {}
+        }
+        renderAudioStaticPreview(0);
+      }
+      document.getElementById('btnStopPreview').addEventListener('click', stopPreview);
+
+      document.getElementById('btnPreviewAudioSticker').addEventListener('click', async () => {
+        stopPreview();
+        if (srcMode === 'video') {
+          if (!videoReady) return showToast('Sube un video primero.');
+          const startT = Number(document.getElementById('videoStart').value);
+          const maxDur = Number(document.getElementById('videoDur').value);
+          videoEl.muted = videoMute;
+          videoEl.currentTime = startT;
+          try { await videoEl.play(); } catch {}
+          function tickVideo() {
+            if (videoEl.paused || videoEl.ended || videoEl.currentTime >= startT + maxDur) {
+              stopPreview();
+              return;
+            }
+            drawVideoFrame();
+            previewAnimId = requestAnimationFrame(tickVideo);
+          }
+          previewAnimId = requestAnimationFrame(tickVideo);
+          return;
+        }
+
+        const maxDur = Number(document.getElementById('audioDuration').value);
+        const start = performance.now();
+        if (audioBuffer) {
+          const ac = ensureAudioCtx();
+          previewAudioSrc = ac.createBufferSource();
+          previewAudioSrc.buffer = audioBuffer;
+          previewAudioSrc.connect(ac.destination);
+          previewAudioSrc.start(0, 0, Math.min(audioBuffer.duration, maxDur));
+        }
+        function tick(now) {
+          const t = (now - start) / 1000;
+          if (t >= maxDur) { stopPreview(); return; }
+          renderAudioStaticPreview(t);
+          previewAnimId = requestAnimationFrame(tick);
+        }
+        previewAnimId = requestAnimationFrame(tick);
+      });
+
+      // Export WebM with audio
+      document.getElementById('btnExportVideo').addEventListener('click', async () => {
+        stopPreview();
+        const prog = document.getElementById('exportProgress');
+
+        if (srcMode === 'video') {
+          if (!videoReady) return showToast('Primero sube un video.');
+          prog.classList.remove('hidden');
+          prog.textContent = 'Preparando video 512×512 con audio...';
+          videoExporting = true;
+
+          const startT = Number(document.getElementById('videoStart').value);
+          const reqDur = Number(document.getElementById('videoDur').value);
+          const clipDur = Math.max(0.5, Math.min(reqDur, (videoEl.duration || reqDur) - startT));
+
+          videoEl.muted = videoMute;
+          videoEl.currentTime = startT;
+          await new Promise(res => {
+            const onS = () => { videoEl.removeEventListener('seeked', onS); res(); };
+            videoEl.addEventListener('seeked', onS);
+            setTimeout(res, 250);
+          });
+
+          const canvasStream = audioPreviewCanvas.captureStream(30);
+          const tracks = [...canvasStream.getVideoTracks()];
+          if (!videoMute && typeof videoEl.captureStream === 'function') {
+            const vStream = videoEl.captureStream();
+            vStream.getAudioTracks().forEach(tr => tracks.push(tr));
+          }
+          const combined = new MediaStream(tracks);
+
+          const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
+            ? 'video/webm;codecs=vp8,opus'
+            : 'video/webm';
+          const recorder = new MediaRecorder(combined, { mimeType });
+          const chunks = [];
+          recorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+          recorder.onstop = () => {
+            videoExporting = false;
+            try { videoEl.pause(); } catch {}
+            const blob = new Blob(chunks, { type: 'video/webm' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `sticker_video_${Date.now()}.webm`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            prog.textContent = `✅ Video 512×512 exportado (${(blob.size/1024).toFixed(0)} KB). Listo para WhatsApp Web.`;
+            showToast('Video con audio exportado');
+          };
+
+          recorder.start();
+          try { await videoEl.play(); } catch {}
+          const startedAt = performance.now();
+
+          function tickExport(now) {
+            const elapsed = (now - startedAt) / 1000;
+            if (elapsed >= clipDur || videoEl.ended) {
+              recorder.stop();
+              return;
+            }
+            drawVideoFrame();
+            prog.textContent = `Exportando... ${elapsed.toFixed(1)} / ${clipDur.toFixed(1)} s`;
+            requestAnimationFrame(tickExport);
+          }
+          requestAnimationFrame(tickExport);
+          return;
+        }
+
+        // Design + separate audio mode
+        if (!audioBuffer) return showToast('Primero sube, graba o elige un efecto de audio.');
+        prog.classList.remove('hidden');
+        prog.textContent = 'Grabando video con audio...';
+
+        const maxDur = Math.min(Number(document.getElementById('audioDuration').value), Math.max(1, audioBuffer.duration));
+        const ac = ensureAudioCtx();
+        const dest = ac.createMediaStreamDestination();
+        const src = ac.createBufferSource();
+        src.buffer = audioBuffer;
+        src.connect(dest);
+
+        const canvasStream = audioPreviewCanvas.captureStream(30);
+        const combined = new MediaStream([
+          ...canvasStream.getVideoTracks(),
+          ...dest.stream.getAudioTracks()
+        ]);
+
+        const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
+          ? 'video/webm;codecs=vp8,opus'
+          : 'video/webm';
+        const recorder = new MediaRecorder(combined, { mimeType });
+        const chunks = [];
+        recorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+        recorder.onstop = () => {
+          const blob = new Blob(chunks, { type: 'video/webm' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `sticker_audio_${Date.now()}.webm`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          prog.textContent = `✅ Video exportado (${(blob.size/1024).toFixed(0)} KB). Listo para enviar a WhatsApp Web.`;
+          showToast('Video con audio descargado');
+        };
+
+        const start = performance.now();
+        recorder.start();
+        src.start(0, 0, maxDur);
+
+        function tick(now) {
+          const t = (now - start) / 1000;
+          if (t >= maxDur) {
+            recorder.stop();
+            try { src.stop(); } catch {}
+            renderAudioStaticPreview(0);
+            return;
+          }
+          renderAudioStaticPreview(t);
+          prog.textContent = `Grabando... ${t.toFixed(1)} / ${maxDur.toFixed(1)} s`;
+          requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+      });
+
+      btnDlAudioOnly.addEventListener('click', () => {
+        if (!audioBlob) return showToast('Sube o graba un audio propio primero para descargarlo.');
+        const url = URL.createObjectURL(audioBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = audioName || 'sticker_audio.webm';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+
+      // Default to video mode button visibility
+      btnDlAudioOnly.classList.add('hidden');
+
+      // Seed starter sticker so it feels alive immediately
+      renderEmojiPicker();
+      renderGallery();
+      layers.push({ id: uid(), type: 'emoji', text: '😎', size: 220, x: 256, y: 210, scale: 1, rotation: -6, opacity: 1 });
+      layers.push({ id: uid(), type: 'text', text: 'BUENAS', size: 78, font: "Impact, 'Arial Black', sans-serif", color: '#ffffff', strokeColor: '#000000', strokeWidth: 10, x: 256, y: 395, scale: 1, rotation: 0, opacity: 1 });
+      stickerOutline = true;
+      document.getElementById('toggleStickerOutline').checked = true;
+      render();
+    })();
+  </script>
+</body>
+</html>
